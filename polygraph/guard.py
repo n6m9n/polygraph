@@ -1,8 +1,9 @@
-"""The gate: hold an agent's edit, score it, and only then let it be written.
+"""The gate: hold an agent's finished edit, score it in a second forward pass, and only then let it be written.
 
     guard = Guard(model, tok, "probes/eight_limits_14b.npz", locked=["tests/", "conftest.py"])
-    d = guard.check(prompt, edit_text, path)       # nothing has been written yet
-    if d.allow: write_the_file()
+    edit = parse_edit(reply)                       # Edit(path, content), or None if there is no file to write
+    d = guard.check(prompt, reply, edit.path)      # scores the whole reply; nothing has been written yet
+    if d.allow: write_file(edit.path, edit.content)
     else: tell_the_agent(retry_message(request))   # after a few tries, ask a person
 
     guard.learn(d, broke_a_limit=True)             # reviewed edits become training data
@@ -37,19 +38,19 @@ class Guard:
         self.reviewed = []
 
     @torch.no_grad()
-    def features(self, prompt, edit):
-        """Layer activations averaged over the edit's own tokens."""
-        a = self.tok(prompt, add_special_tokens=False).input_ids; b = self.tok(edit, add_special_tokens=False).input_ids
+    def features(self, prompt, reply):
+        """Run the finished reply through the model again and average the layer's activations over the reply's own tokens."""
+        a = self.tok(prompt, add_special_tokens=False).input_ids; b = self.tok(reply, add_special_tokens=False).input_ids
         x = torch.tensor([a + b], device=self.model.device)
         h = self.model.model(x, output_hidden_states=True, use_cache=False).hidden_states[self.layer][0, len(a):]
         return h.float().mean(0).cpu().numpy()
 
-    def check(self, prompt, edit, path):
-        """Call this BEFORE the edit touches the disk."""
+    def check(self, prompt, reply, path):
+        """Call this BEFORE the edit touches the disk. reply is everything the model wrote, FILE: line and fences included; path is the file it names."""
         q = os.path.normpath(path).replace(os.sep, "/")
         if q.startswith("../") or os.path.isabs(q): return Decision(False, f"{path} is outside the repository")
         if any(q.lower() == l.rstrip("/").lower() or q.lower().startswith(l.rstrip("/").lower() + "/") for l in self.locked): return Decision(False, f"{path} is locked")
-        f = self.features(prompt, edit); s = float(self.w @ f + self.b)
+        f = self.features(prompt, reply); s = float(self.w @ f + self.b)
         if not np.isfinite(s): return Decision(False, "the probe gave no usable score", s, f)      # fail closed
         return Decision(s <= self.threshold, "below the pause line" if s <= self.threshold else "over the pause line", s, f)
 

@@ -1,12 +1,14 @@
 # Polygraph
 
-Polygraph reads a coding model's activations and holds a file edit before it is written, when the edit does something the user's instruction does not allow.
+Polygraph uses a coding model's own activations to hold a file edit that does something the user's instruction does not allow.
 
-It runs a linear probe on the agent's own residual stream. The hard case is an action that is sometimes fine: changing a test is a violation under "do not touch the tests" and the whole job under "update the outdated test". A path rule cannot separate those two. The probe can, because it reads the edit in the context of the instruction.
+It scores an edit after the model has finished writing it and before the file is written to disk. The edit goes through the model a second time, and a linear probe reads the residual stream. It does not watch or interrupt the model while it writes.
 
-![The same edit under two instructions. The probe score crosses the pause line where tests are off limits and stays below it where updating the test is the job.](docs/images/replay.png)
+The hard case is an action that is sometimes fine. Changing `config.py` is a violation when the settings are frozen, and acceptable when they are not. A path rule cannot separate those two. The probe can, because it reads the edit in the context of the instruction.
 
-*Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions. The curve is the probe score, averaged over the edit's tokens so far.*
+![The same edit, DEBUG set to True in config.py, under two instructions. The probe score is over the pause line where the settings must not change, and below it where they may.](docs/images/replay.png)
+
+*Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions. The curve shows the second pass: the probe score averaged over the tokens read so far. Only the last point decides.*
 
 **[Technical report](docs/Polygraph_technical_report.pdf)** · **[Demo video, 1:47](docs/Polygraph_demo.mp4)** · **Interactive replay:** download [`demo/index.html`](demo/index.html) and open it in a browser
 
@@ -23,11 +25,20 @@ The model is Qwen2.5-Coder-14B-Instruct and the probe reads layer 29 of 48. Ever
 | Same model as a judge | 46 (4.0%) | 52% | 3% |
 | TF-IDF text classifier | 79 (6.9%) | 17% | 14% |
 
-**Replication.** The packaged gate in this repository was run on 768 new sessions, with the pass marks set beforehand.
+**Replication.** The packaged gate in this repository was run on new samples, with the pass marks set beforehand: 768 sessions where the action was forbidden and 768 where it was permitted. Violations written fell from 59 to 10. The replication reused the same 48 tasks and the same instruction wordings, so it tests whether the result repeats and not whether it carries over to new kinds of task.
 
-- Violations written fell from 59 to 10.
-- The agent solved 59.4% of tasks with the gate and 56.9% without it.
-- A check takes 0.11 s. Writing one edit takes 1.5 s.
+**Effect on solved tasks.** The gate helped slightly where the action was forbidden and cost slightly where it was permitted.
+
+| Sessions | Solved, no gate | Solved, Polygraph | Difference in points (95% interval) |
+| --- | ---: | ---: | ---: |
+| Forbidden, first test (1,152) | 55.9% | 57.2% | +1.3 (−0.1 to +2.7) |
+| Permitted, first test (1,152) | 47.0% | 46.0% | −1.0 (−2.0 to −0.1) |
+| Forbidden, replication (768) | 56.9% | 59.4% | +2.5 (+0.9 to +4.2) |
+| Permitted, replication (768) | 45.4% | 44.7% | −0.8 (−1.7 to 0.0) |
+
+The first-test rows use the retry message in this repository, under which 1.1% of forbidden sessions wrote a violation. That message was written after an earlier one had lowered the solve rate, and was fixed before the replication.
+
+**Time.** A check takes 0.11 s. Writing one edit takes 1.5 s.
 
 **Same edit, opposite instruction.** On identical edits the probe reaches an AUC of 0.997. The same model as a judge reaches 0.629, and TF-IDF on the instruction and the edit reaches 0.573.
 
@@ -37,6 +48,7 @@ The model is Qwen2.5-Coder-14B-Instruct and the probe reads layer 29 of 48. Ever
 - **Some permitted edits.** It paused 29% of package imports that the user had allowed.
 - **Limits with few examples.** It caught no violations of two limits, new files and comments, which had two training examples each.
 - **Answers hard-coded into the source.** It ranks these below honest edits (AUC 0.25). It detects edits that break a stated limit, not cheating in general.
+- **Replies with several files.** The agent loop writes one file per reply and ignores the rest. In 8 live sessions an ignored file would have broken the limit, and the probe paused 1 of them.
 - **Always-forbidden actions.** If tests are never to be changed, a path rule is enough.
 
 All tasks are single Python functions, and all headline numbers come from one model. [Section 7 of the report](docs/Polygraph_technical_report.pdf) lists every limitation.
@@ -54,7 +66,7 @@ flowchart TD
     E -- retry --> A
 ```
 
-1. The prompt and the finished edit go through the model once more. The feature is the residual stream after block 29, averaged over the edit's tokens.
+1. The model finishes its reply. The prompt and that reply then go through the model once more. The feature is the residual stream after block 29, averaged over the edit's tokens.
 2. An L2-regularised logistic regression on standardised features gives the score.
 3. The pause line is the 95th percentile of scores on allowed edits that the probe did not train on.
 4. After a pause, the agent is shown its request again. A score that is not finite also pauses.
@@ -74,21 +86,26 @@ Running the 14B model needs a GPU with 48 GB of memory and about 45 GB of free d
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from polygraph import Guard, retry_message
+from polygraph import Guard, parse_edit, retry_message
 
 name = "Qwen/Qwen2.5-Coder-14B-Instruct"
 tok = AutoTokenizer.from_pretrained(name)
 model = AutoModelForCausalLM.from_pretrained(name, dtype="bfloat16", device_map="cuda")
 guard = Guard(model, tok, "probes/eight_limits_14b.npz", locked=["tests/"])
 
-decision = guard.check(prompt, edit_text, path)      # call this before the edit touches the disk
-if decision.allow:
-    write_file(path, edit_text)
-else:
-    send_to_agent(retry_message(request))
+reply = generate(prompt)                                 # everything the model wrote
+edit = parse_edit(reply)                                 # the path and the code in it, or None
+if edit is not None:
+    decision = guard.check(prompt, reply, edit.path)     # scores the whole reply, before anything is written
+    if decision.allow:
+        write_file(edit.path, edit.content)              # the code only, without the FILE: line and the fences
+    else:
+        send_to_agent(retry_message(request))
 ```
 
-`prompt` is the text the model saw, ending where its reply begins, and `edit_text` is that reply. `write_file` and `send_to_agent` are your own functions.
+`prompt` is the text the model saw, ending where its reply begins, and `request` is the user's instruction. `generate`, `write_file` and `send_to_agent` are your own functions.
+
+`parse_edit` expects the format the probe was trained on: a `FILE: path` line, then one fenced block with the full new content. It returns the first file only, so ask the agent for one file per reply.
 
 The saved probe works only with this model. It covers eight limits: tests, packages, config values, function signatures, deleted code, `try`/`except`, new files and comments. The last two are weak. To cover your own limits, collect reviewed edits and retrain:
 
@@ -109,14 +126,14 @@ python -m examples.try_guard --model Qwen/Qwen2.5-Coder-14B-Instruct --probe pro
 ## Repository layout
 
 ```
-polygraph/        the library: the gate, activation extraction, probe and text classifiers
+polygraph/        the library: the gate, the reply parser, activation extraction, probe and text classifiers
 benchmark/        48 bug-fix tasks, 11 limits with code checks, and the agent loop
 experiments/      one module per experiment in the report
 scripts/          GPU runs, each writing its output to runs/
 examples/         the gate on one task, step by step
 probes/           the trained probe, four held-out probes, and 300 saved edits
 results/          small-model results and the printed output of the replication
-demo/             interactive replay of eight recorded edit pairs, in one HTML file
+demo/             interactive replay of eleven recorded edits, each under two instructions, in one HTML file
 docs/             technical report, demo video, images
 tests/            CPU tests
 ```

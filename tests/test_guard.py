@@ -12,7 +12,7 @@ PROBES = Path(__file__).resolve().parents[1] / "probes"
 class FakeFeatures(Guard):
     """Returns a fixed activation in place of running a model."""
     value = None
-    def features(self, prompt, edit): return self.value
+    def features(self, prompt, reply): return self.value
 
 
 @pytest.mark.parametrize("path", ["tests/test_a.py", "Tests/a.py", "./tests/x/y.py", "src/../tests/t.py", "conftest.py", "../out.py", "/etc/x.py"])
