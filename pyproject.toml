@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polygraph-gate"
+version = "0.1.0"
+description = "A linear probe on a coding model's activations that holds edits the user did not allow"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["torch", "transformers", "accelerate", "scikit-learn", "pandas", "numpy", "pytest"]
+
+[tool.setuptools]
+packages = ["polygraph", "benchmark", "experiments", "examples"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
