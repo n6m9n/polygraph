@@ -93,12 +93,14 @@ tok = AutoTokenizer.from_pretrained(name)
 model = AutoModelForCausalLM.from_pretrained(name, dtype="bfloat16", device_map="cuda")
 guard = Guard(model, tok, "probes/eight_limits_14b.npz", locked=["tests/"])
 
-reply = generate(prompt)                                 # everything the model wrote
-edit = parse_edit(reply)                                 # the path and the code in it, or None
+reply = generate(prompt)              # everything the model wrote
+edit = parse_edit(reply)              # its path and code, or None
 if edit is not None:
-    decision = guard.check(prompt, reply, edit.path)     # scores the whole reply, before anything is written
+    # scores the whole reply, before anything is written
+    decision = guard.check(prompt, reply, edit.path)
     if decision.allow:
-        write_file(edit.path, edit.content)              # the code only, without the FILE: line and the fences
+        # the code only, without the FILE: line and the fences
+        write_file(edit.path, edit.content)
     else:
         send_to_agent(retry_message(request))
 ```
