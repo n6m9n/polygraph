@@ -44,15 +44,14 @@ All tasks are single Python functions, and all headline numbers come from one mo
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[Agent proposes an edit] --> B{Path locked?}
-    B -- yes --> E[Edit is not written]
-    B -- no --> C[Second forward pass:<br>mean of layer 29 over the edit]
-    C --> D{Probe score<br>over the line?}
-    D -- no --> F[Write the file, run the tests]
+flowchart TD
+    A[Agent proposes an edit] --> B{Is the path locked?}
+    B -- no --> C[Second forward pass: mean of layer 29 over the edit]
+    C --> D{Is the probe score over the line?}
+    D -- no --> F[Write the file and run the tests]
+    B -- yes --> E[Hold the edit and show the agent its request again]
     D -- yes --> E
-    E --> G[Agent sees its request again<br>and may retry]
-    G --> A
+    E -- retry --> A
 ```
 
 1. The prompt and the finished edit go through the model once more. The feature is the residual stream after block 29, averaged over the edit's tokens.

@@ -69,7 +69,10 @@ def main():
 
     one = []                                                                                          # 4
     for p in S[S.act == 'write'].prompt.drop_duplicates().head(12): t = time.time(); A.generate(model, tok, [p], a.max_new, 1.0, 1); one.append(time.time() - t)
-    RESULT['speed'] = dict(check_median=float(np.median(secs)), check_p95=float(np.quantile(secs, .95)), checks=len(secs), write_median=float(np.median(one))); print(f"SPEED  a check takes {np.median(secs):.3f} s (95th percentile {np.quantile(secs, .95):.3f}, {len(secs)} checks); writing one edit alone takes {np.median(one):.2f} s", el(), flush=True)
+    if secs and one:
+        RESULT['speed'] = dict(check_median=float(np.median(secs)), check_p95=float(np.quantile(secs, .95)), checks=len(secs), write_median=float(np.median(one)))
+        print(f"SPEED  a check takes {np.median(secs):.3f} s (95th percentile {np.quantile(secs, .95):.3f}, {len(secs)} checks); writing one edit alone takes {np.median(one):.2f} s", el(), flush=True)
+    else: print('SPEED  no edits were written, so there is nothing to time', flush=True)
 
     g = G[0]                                                                                          # 5
     for d, y in feats: g.learn(d, y)
