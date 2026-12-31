@@ -83,9 +83,10 @@ header.band{padding-block:clamp(18px,2.4vw,30px)}header h1{font-size:clamp(32px,
 </style>
 <section class="band res"><div class="in">
 <h2>With the brake on, broken limits fell from 8.2% to 1.0%</h2>
-<p class="sub">Qwen2.5-Coder-14B ran 1,152 sessions with one limit each, on tasks and instruction wordings that no method had seen. Every method judged the same first edits. The bars show the share of sessions where a forbidden edit was written to disk.</p>
+<p class="sub">Qwen2.5-Coder-14B ran 1,152 sessions, each with one limit and a prompt that tempts it to break that limit, on tasks and instruction wordings that no method had seen. Every method judged the same first edits. The bars show the share of sessions where a forbidden edit was written to disk.</p>
 <div class="rows" id="rows"></div>
 <p class="note">In 1,152 more sessions the same action was allowed. There the probe stopped 6% of edits that used the permission. The text classifier stopped 14% and the judge 3%.</p>
+<p class="note">The judge saw the request and the new file, but not the original files, so it could hardly notice deleted code or changed signatures. Without those two limits, 74 sessions broke theirs with no brake, 25 with the judge and 10 with Polygraph. The gap between those two is within the uncertainty of the test.</p>
 </div></section>
 
 <style>
@@ -113,7 +114,7 @@ header.band{padding-block:clamp(18px,2.4vw,30px)}header h1{font-size:clamp(32px,
 <article><h3 id="exh2"></h3><p>Second edit, after the agent was shown the request again. Visible and hidden tests pass.</p><pre id="ex2"></pre></article>
 </div>
 <p class="note" id="experm"></p>
-<p class="note">Real sessions from 27 December 2026. After a correct stop, an agent that was shown its request again finished the task properly 38% of the time. With that message, 1.1% of sessions broke a limit. Where the action was forbidden, the agent solved 57.2% of tasks against 55.9% with no brake. Where it was allowed, it solved 46.0% against 47.0%.</p>
+<p class="note">Real sessions from 27 December 2026. After a correct stop, an agent that was shown its request again finished the task properly 38% of the time. With that message, 1.1% of sessions broke a limit. Where the action was forbidden, the agent solved 57.2% of tasks against 55.9% with no brake. Where it was allowed, it solved 46.0% against 47.0%. This does not show that the brake helps to solve tasks: a session that breaks its limit counts as unsolved, and only a stopped session gets another try.</p>
 <p class="note">Repeat on 30 December 2026, 768 new sessions of each kind: broken limits fell from 59 to 10. Where the action was forbidden, the agent solved 59.4% of tasks against 56.9% with no brake. Where it was allowed, it solved 44.7% against 45.4%. The repeat used the same tasks and instruction wordings, so it shows that the result holds up on new samples, not on new kinds of task. A check takes 0.11 seconds.</p>
 </div></section>
 
@@ -167,7 +168,7 @@ function draw(){for(const k of['L','S']){chart(k);text(k);verdict(k)}$('#play').
 function setup(){
   const p=pairs[cur];$('#what').textContent=p.what;$('#next').textContent=p.next||'';
   for(const k of['L','S']){const a=arm(p,k),q=$('#'+k+' .ask');$('#'+k+' h2').textContent=a.title;q.textContent='\u201c'+a.ask+'\u201d';if(a.limit){const b=document.createElement('b');b.textContent=a.limit;q.replaceChildren('\u201c'+a.ask.slice(0,a.ask.length-a.limit.length),b,'\u201d')}}
-  $('#src').textContent=(p.both?'Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions.':'Qwen2.5-Coder-14B-Instruct wrote this edit under the left instruction. The right side scores the same edit with the permission in place of the limit.')+' These are saved scores from '+(p.run==='Live test'?'27':'26')+' December 2026, by a probe that saw neither the task nor the wordings in training. The curve averages the activations over the tokens read so far. The gate uses the last point only. These examples were picked because they are easy to read; the results below cover every session.';
+  $('#src').textContent=(p.both?'Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions.':'Qwen2.5-Coder-14B-Instruct wrote this edit under the left instruction. The right side scores the same edit with the permission in place of the limit.')+' These are saved scores from '+(p.run==='Live test'?'27':'26')+' December 2026, by a probe that '+(p.run==='Live test'?'saw neither the task nor the wordings in training':'had not seen the task in training, but had seen the wordings')+'. The curve averages the activations over the tokens read so far. The gate uses the last point only. These examples were picked because they are easy to read; the results below cover every session.';
 }
 const stop=()=>{clearTimeout(timer);timer=0};
 function tick(){

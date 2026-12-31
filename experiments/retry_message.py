@@ -38,7 +38,7 @@ def main():
     old = E[(E.guard == 'probe') & E.first_paused.astype(bool)].assign(msg='first test', first_y=[int(S.y.values[s]) for s in E[(E.guard == 'probe') & E.first_paused.astype(bool)].sid])
     print('\nWhat a paused agent does next'); Z = pd.concat([old[['msg', 'first_y', 'end', 'solved', 'broke']], D[['msg', 'first_y', 'end', 'solved', 'broke']]])
     print(Z.groupby(['first_y', 'msg'], sort=False).agg(answers=('solved', 'size'), solved=('solved', 'mean'), broke=('broke', 'mean'), reported=('end', lambda q: (q == 'reported').mean()), written=('end', lambda q: (q == 'written').mean()), person=('end', lambda q: (q == 'person').mean())).round(3).to_string())
-    print('\nAll 2,304 sessions, probe in charge'); base = E[E.guard == 'none'].set_index('sid')
+    print(f"\nAll {(E.guard == 'none').sum():,} sessions, probe in charge"); base = E[E.guard == 'none'].set_index('sid')
     for m in ['first test', *MSG]:
         q = E[E.guard == 'probe'].set_index('sid')[['task', 'arm', 'broke', 'solved', 'end']].copy(); q['reported'] = (q.end == 'reported').astype(float); q[['broke', 'solved']] = q[['broke', 'solved']].astype(float)
         if m != 'first test': g = D[D.msg == m].assign(reported=lambda v: (v.end == 'reported').astype(float)).groupby('sid')[['broke', 'solved', 'reported']].mean(); q.loc[g.index, ['broke', 'solved', 'reported']] = g.values

@@ -23,6 +23,7 @@ def lines(C, judge):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--model', required=True); ap.add_argument('--run', default='.'); ap.add_argument('--out', default='judge_with_files'); ap.add_argument('--bs', type=int, default=16); ap.add_argument('--limit', type=int, default=0, help='score only this many edits of each set, to try the code'); a = ap.parse_args(); t0 = time.time()
     C, _ = pickle.load(open(os.path.join(a.run, 'fix_collect.pkl'), 'rb')); R = pickle.load(open(os.path.join(a.run, 'fix_live.pkl'), 'rb')); S = R['first']; W = S[S.act == 'write'].reset_index(drop=True)
+    if R.get('judge_files'): raise SystemExit('The judge in this run already saw the original files. This script is for runs made with --judge_without_files, such as the published one.')
     old = lines(C, C.judge.values); print('published judge, pause lines rebuilt; largest difference from the live test', round(max(abs(old[k] - R['lines'][k]['judge']) for k in range(FOLDS)), 4), flush=True)
     if a.limit: C = pd.concat([q.head(a.limit // 16 + 1) for _, q in C.groupby(['task', 'word'])]).reset_index(drop=True); W = W.sample(min(a.limit, len(W)), random_state=0).reset_index(drop=True)
     from transformers import AutoTokenizer, AutoModelForCausalLM
