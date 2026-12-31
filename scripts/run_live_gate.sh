@@ -16,5 +16,6 @@ pip install -q -U -r "$ROOT/requirements.txt"
 python -m experiments.live_gate --model "$MODEL" --layer 29 2>&1 | tee fix.log
 python -m experiments.retry_message --model "$MODEL" --layer 29 2>&1 | tee again.log
 python -m experiments.held_out_limits --run . 2>&1 | tee held_out_limits.log             # CPU only
+python -m experiments.export_guards --run . --out new_probes 2>&1 | tee export_guards.log   # CPU only: this run's own version of the files in probes/
 python -c "import zipfile, glob; z = zipfile.ZipFile('live_gate_results.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(glob.glob('*')) if not f.endswith('.zip')]; z.close()"
 echo "Done. Copy runs/live_gate_results.zip off this machine before you stop it: rented disks are wiped."

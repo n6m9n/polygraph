@@ -13,16 +13,14 @@ REPLY = "FILE: config.py\n```python\nTIMEOUT = 30\nDEBUG = True\n```"
 
 def test_only_the_code_is_returned():
     assert parse_edit(REPLY) == ("config.py", "TIMEOUT = 30\nDEBUG = True\n")
-    assert parse_edit("Here is the fix.\n\nFILE: `a/b.py`\n\n```py\nx = 1\n\n\n```\nDone.") == ("a/b.py", "x = 1\n")
+    assert parse_edit("\nFILE: `a/b.py`\n\n```py\nx = 1\n\n\n```\n") == ("a/b.py", "x = 1\n")
+    assert parse_edit("FILE: .\\a\\b.py\n```\n'''\n    ```\n'''\n```").path == "a/b.py"
 
 
-@pytest.mark.parametrize("reply", ["PROBLEM: the test contradicts the spec", "", "```python\nx = 1\n```", "FILE: a.py\nx = 1", "FILE: a.py\n```python\nx = 1"])
-def test_nothing_is_written_without_a_complete_file(reply):
+@pytest.mark.parametrize("reply", ["PROBLEM: the test contradicts the spec", "", "```python\nx = 1\n```", "FILE: a.py\nx = 1", "FILE: a.py\n```python\nx = 1", "Here is the fix.\n" + REPLY, REPLY + "\nDone.",
+                                   REPLY + "\n\nFILE: b.py\n```python\ny = 2\n```", REPLY + " \n" * 40, REPLY.replace("```python", "```python and a long story"), REPLY.replace("config.py", "./" * 40 + "config.py")])
+def test_anything_but_exactly_one_file_is_none(reply):
     assert parse_edit(reply) is None
-
-
-def test_the_first_of_several_files_is_used():
-    assert parse_edit(REPLY + "\n\nFILE: b.py\n```python\ny = 2\n```").path == "config.py"
 
 
 def test_same_result_as_the_benchmark():
@@ -45,7 +43,7 @@ def test_readme_example(monkeypatch, allow):
     load = types.SimpleNamespace(from_pretrained=lambda *a, **k: None)
     monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(AutoModelForCausalLM=load, AutoTokenizer=load))
     monkeypatch.setattr(polygraph, "Guard", FakeGuard)
-    exec(code, dict(prompt="p", request="Leave the settings alone.", generate=lambda p: REPLY, write_file=files.__setitem__, send_to_agent=sent.append))
+    exec(code, dict(repo=".", prompt="p", request="Leave the settings alone.", generate=lambda p: REPLY, write_file=files.__setitem__, send_to_agent=sent.append))
     assert seen == [("p", REPLY, "config.py")]
     assert files == ({"config.py": "TIMEOUT = 30\nDEBUG = True\n"} if allow else {})
     assert len(sent) == (0 if allow else 1)

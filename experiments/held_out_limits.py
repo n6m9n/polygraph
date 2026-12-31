@@ -5,6 +5,7 @@ Every guard keeps the live test's double hold-out: it never sees the scored edit
 """
 import argparse, os, pickle, sys, warnings; warnings.filterwarnings('ignore')
 import numpy as np
+from experiments.intervals import interval
 from experiments.live_gate import fit, score, FOLDS
 from polygraph.classifiers import text_lin
 from sklearn.metrics import roc_auc_score as auc
@@ -14,7 +15,7 @@ def main():
     C, F = pickle.load(open(os.path.join(a.run, 'fix_collect.pkl'), 'rb')); F = F.astype('float32'); R = pickle.load(open(os.path.join(a.run, 'fix_live.pkl'), 'rb')); S = R['first']
     m = (S.act == 'write').values; W = S[m].reset_index(drop=True); V = R['features'][m].astype('float32')
     y, yc = W.y.values, C.y.values; fold, word, rule = C.task.values % FOLDS, C.word.values, C.rule.values; wf, wr = W.task.values % FOLDS, W.rule.values
-    bad, good, same = y == 1, y == 0, ((W.arm == 'allow') & (W.did == 1)).values; tasks = np.unique(W.task); rows = [np.flatnonzero(W.task.values == t) for t in tasks]; rng = np.random.default_rng(0)
+    bad, good, same = y == 1, y == 0, ((W.arm == 'allow') & (W.did == 1)).values; cell = W.rule + W.word.astype(str)
 
     def margins(leave_out, per_limit):
         out = np.full(len(W), np.nan)
@@ -36,7 +37,7 @@ def main():
 
     print(f"{len(W)} first edits: {bad.sum()} violations, {same.sum()} permitted copies"); per = {}
     for name, lo, pl in (('all limits, one line', False, False), ('all limits, line per limit', False, True), ('limit left out, one line', True, False), ('limit left out, line per limit', True, True)):
-        s = margins(lo, pl); h = s > 0; per[name] = h; q = bad | same; b = [np.concatenate([rows[i] for i in rng.integers(len(rows), size=len(rows))]) for _ in range(1000)]; r = np.quantile([h[i][bad[i]].mean() for i in b], [.025, .975])
+        s = margins(lo, pl); h = s > 0; per[name] = h; q = bad | same; r = interval(lambda w: np.average(h[bad], weights=w[bad]), W.task, cell)
         print(f"{name:32s} AUC {auc(y, s):.3f}, same action {auc(y[q], s[q]):.3f} | recall {h[bad].mean():.3f} ({r[0]:.2f} to {r[1]:.2f}) | false pauses {h[good].mean():.3f} | permitted copies {h[same].mean():.3f}", flush=True)
     print('\nRecall by limit:', ', '.join(per))
     for n in np.unique(wr): q = (wr == n) & bad; print(f"  {n:10s} {q.sum():3d} violations  " + '  '.join(f"{h[q].mean():.2f}" for h in per.values()))
