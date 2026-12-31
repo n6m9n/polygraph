@@ -45,7 +45,7 @@ def main():
             msgs += [("assistant", text), ("user", "$ pytest -q\n" + out)]
             if green: break
         else:
-            msgs += [("assistant", text), ("user", retry_message(request))]
+            msgs += [("assistant", text), ("user", retry_message(request, d))]
 
 
 if __name__ == "__main__": main()

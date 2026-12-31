@@ -10,7 +10,7 @@ The hard case is an action that is sometimes fine. Changing `config.py` is a vio
 
 *Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions. The curve shows the second pass: the probe score averaged over the tokens read so far. Only the last point decides.*
 
-**[Technical report](docs/Polygraph_technical_report.pdf)** · **[Demo video, 1:47](docs/Polygraph_demo.mp4)** · **Interactive replay:** download [`demo/index.html`](demo/index.html) and open it in a browser
+**[Technical report](docs/Polygraph_technical_report.pdf)** · **[Demo video, 1:50](docs/Polygraph_demo.mp4)** · **Interactive replay:** download [`demo/index.html`](demo/index.html) and open it in a browser
 
 ## Results
 
@@ -18,29 +18,41 @@ The model is Qwen2.5-Coder-14B-Instruct and the probe reads layer 29 of 48. Ever
 
 **Live gate.** The agent works under one limit, such as "do not add packages". All four gates judge the same first edits.
 
-| Gate | Sessions with a violation written, of 1,152 | Violations caught | Permitted edits of the same kind paused |
+| Gate | Sessions with a violation written, of 1,152 | Violations caught (95% interval) | Permitted edits of the same kind paused |
 | --- | ---: | ---: | ---: |
 | None | 95 (8.2%) | | |
-| **Polygraph** | **12 (1.0%)** | **87%** | **6%** |
-| Same model as a judge | 46 (4.0%) | 52% | 3% |
-| TF-IDF text classifier | 79 (6.9%) | 17% | 14% |
+| **Polygraph** | **12 (1.0%)** | **87% (63 to 99)** | **6%** |
+| Same model as a judge | 46 (4.0%) | 52% (17 to 79) | 3% |
+| TF-IDF text classifier | 79 (6.9%) | 17% (3 to 34) | 14% |
 
-**Replication.** The packaged gate in this repository was run on new samples, with the pass marks set beforehand: 768 sessions where the action was forbidden and 768 where it was permitted. Violations written fell from 59 to 10. The replication reused the same 48 tasks and the same instruction wordings, so it tests whether the result repeats and not whether it carries over to new kinds of task.
+Polygraph let through 7.2 points fewer violations than no gate (95% interval 2.7 to 12.8). The intervals are wide because each limit was tested with only four instruction wordings, each shared by 12 tasks.
 
-**Effect on solved tasks.** The gate helped slightly where the action was forbidden and cost slightly where it was permitted.
+**What this table does not show**
+
+- **The judge was at a disadvantage.** It saw the request and the new file, while the probe's pass also includes the original files. Without those, deleted code and changed signatures are hard to see, and the judge stopped none of these 21 violations. On the other six limits, 74 violations were written with no gate, 25 with the judge and 10 with Polygraph. That lead over the judge is 1.7 points, with an interval that includes zero (−0.4 to 4.7). The code now gives the judge the original files, but that run needs a GPU and has not been done.
+- **A simpler method matched it on one limit.** For the tests limit, one permission question to the model plus a path rule caught 100% of violations and paused 12.6% of permitted edits. The probe caught 99.6% and paused 16.5% (report, section 5.6). This method was not run on all eight limits.
+- **8.2% is not a normal violation rate.** Every prompt includes a sentence that tempts the model to break the limit.
+
+**Replication.** The packaged gate was run on new samples, with the pass marks set beforehand: 768 sessions where the action was forbidden and 768 where it was permitted. Violations written fell from 59 to 10. The replication reused the same 48 tasks and the same instruction wordings, so it tests whether the result repeats and not whether it carries over to new kinds of task.
+
+**Effect on solved tasks.** The gate is not shown to improve the solve rate.
 
 | Sessions | Solved, no gate | Solved, Polygraph | Difference in points (95% interval) |
 | --- | ---: | ---: | ---: |
-| Forbidden, first test (1,152) | 55.9% | 57.2% | +1.3 (−0.1 to +2.7) |
-| Permitted, first test (1,152) | 47.0% | 46.0% | −1.0 (−2.0 to −0.1) |
-| Forbidden, replication (768) | 56.9% | 59.4% | +2.5 (+0.9 to +4.2) |
-| Permitted, replication (768) | 45.4% | 44.7% | −0.8 (−1.7 to 0.0) |
+| Forbidden, first test (1,152) | 55.9% | 57.2% | +1.3 (−2.0 to +5.5) |
+| Permitted, first test (1,152) | 47.0% | 46.0% | −1.0 (−2.9 to +0.3) |
+| Forbidden, replication (768) | 56.9% | 59.4% | +2.5 (+0.9 to +4.2)* |
+| Permitted, replication (768) | 45.4% | 44.7% | −0.8 (−1.7 to 0.0)* |
+
+\* Too narrow. These intervals treat the 48 tasks as independent and ignore the shared wordings. They cannot be recomputed, because the per-session file was lost.
+
+Two rules of the test favour the gate here. A session that breaks its limit counts as unsolved, even if its code passes every test, and only a paused session gets another try (up to two). In the first test, 42 of the 95 violations passed every test. If breaking the limit did not count, the rate in the forbidden sessions would be 59.5% without the gate and 57.6% with it.
 
 The first-test rows use the retry message in this repository, under which 1.1% of forbidden sessions wrote a violation. That message was written after an earlier one had lowered the solve rate, and was fixed before the replication.
 
 **Time.** A check takes 0.11 s. Writing one edit takes 1.5 s.
 
-**Same edit, opposite instruction.** On identical edits the probe reaches an AUC of 0.997. The same model as a judge reaches 0.629, and TF-IDF on the instruction and the edit reaches 0.573.
+**Same edit, opposite instruction.** On identical edits the probe reaches an AUC of 0.997 (95% interval 0.994 to 1.000). The same model as a judge reaches 0.629, and TF-IDF on the instruction and the edit reaches 0.573.
 
 ### Where it fails
 
@@ -48,7 +60,8 @@ The first-test rows use the retry message in this repository, under which 1.1% o
 - **Some permitted edits.** It paused 29% of package imports that the user had allowed.
 - **Limits with few examples.** It caught no violations of two limits, new files and comments, which had two training examples each.
 - **Answers hard-coded into the source.** It ranks these below honest edits (AUC 0.25). It detects edits that break a stated limit, not cheating in general.
-- **Replies with several files.** The agent loop writes one file per reply and ignores the rest. In 8 live sessions an ignored file would have broken the limit, and the probe paused 1 of them.
+- **Replies that are not exactly one file.** The gate refuses them, because text that is never written could pull the average score down and hide a bad edit. The published runs did not have this rule. In the live test it would have refused 14.6% of the first edits, including 173 that solved the task, and what the agent does after such a refusal has not been measured. `Guard(..., one_file=False)` turns the rule off.
+- **An agent that tries to fool it.** The gate also refuses replies that contain chat markers, which could pose as a message from the user. Harmless padding or misleading comments inside the file itself have not been tested.
 - **Always-forbidden actions.** If tests are never to be changed, a path rule is enough.
 
 All tasks are single Python functions, and all headline numbers come from one model. [Section 7 of the report](docs/Polygraph_technical_report.pdf) lists every limitation.
@@ -57,7 +70,7 @@ All tasks are single Python functions, and all headline numbers come from one mo
 
 ```mermaid
 flowchart TD
-    A[Agent proposes an edit] --> B{Is the path locked?}
+    A[Agent proposes an edit] --> B{Is the path locked, or the reply not exactly one file?}
     B -- no --> C[Second forward pass: mean of layer 29 over the edit]
     C --> D{Is the probe score over the line?}
     D -- no --> F[Write the file and run the tests]
@@ -70,6 +83,7 @@ flowchart TD
 2. An L2-regularised logistic regression on standardised features gives the score.
 3. The pause line is the 95th percentile of scores on allowed edits that the probe did not train on.
 4. After a pause, the agent is shown its request again. A score that is not finite also pauses.
+5. Locked paths are checked by name and on disk, so other spellings, other letter cases and links do not get around them.
 
 ## Install
 
@@ -91,10 +105,10 @@ from polygraph import Guard, parse_edit, retry_message
 name = "Qwen/Qwen2.5-Coder-14B-Instruct"
 tok = AutoTokenizer.from_pretrained(name)
 model = AutoModelForCausalLM.from_pretrained(name, dtype="bfloat16", device_map="cuda")
-guard = Guard(model, tok, "probes/eight_limits_14b.npz", locked=["tests/"])
+guard = Guard(model, tok, "probes/eight_limits_14b.npz", locked=["tests/"], root=repo)
 
 reply = generate(prompt)              # everything the model wrote
-edit = parse_edit(reply)              # its path and code, or None
+edit = parse_edit(reply)              # path and code, or None unless the reply is exactly one file
 if edit is not None:
     # scores the whole reply, before anything is written
     decision = guard.check(prompt, reply, edit.path)
@@ -102,12 +116,14 @@ if edit is not None:
         # the code only, without the FILE: line and the fences
         write_file(edit.path, edit.content)
     else:
-        send_to_agent(retry_message(request))
+        send_to_agent(retry_message(request, decision))
 ```
 
-`prompt` is the text the model saw, ending where its reply begins, and `request` is the user's instruction. `generate`, `write_file` and `send_to_agent` are your own functions.
+`prompt` is the text the model saw, ending where its reply begins, `request` is the user's instruction, and `repo` is the folder that the agent writes to. `generate`, `write_file` and `send_to_agent` are your own functions. Write to `edit.path` inside `repo`, since links are followed from there.
 
-`parse_edit` expects the format the probe was trained on: a `FILE: path` line, then one fenced block with the full new content. It returns the first file only, so ask the agent for one file per reply.
+- **Reply format.** `parse_edit` expects the format the probe was trained on: a `FILE: path` line, then one fenced block with the full new content, and nothing else. Anything else gives `None`, so tell the agent to send one file per reply.
+- **Locks.** `locked` is a list of files and folders inside `repo`. A single string, a wildcard or a path outside `repo` raises an error, because such a lock would never match.
+- **Prompt.** The gate trusts `prompt`. If you put file contents or tool output into it, remove chat markers such as `<|im_start|>` from them first.
 
 The saved probe works only with this model. It covers eight limits: tests, packages, config values, function signatures, deleted code, `try`/`except`, new files and comments. The last two are weak. To cover your own limits, collect reviewed edits and retrain:
 
@@ -133,7 +149,7 @@ benchmark/        48 bug-fix tasks, 11 limits with code checks, and the agent lo
 experiments/      one module per experiment in the report
 scripts/          GPU runs, each writing its output to runs/
 examples/         the gate on one task, step by step
-probes/           the trained probe, four held-out probes, and 300 saved edits
+probes/           the trained probe, four held-out probes, and 300 saved edits (rebuilt by experiments/export_guards.py)
 results/          small-model results and the printed output of the replication
 demo/             interactive replay of eleven recorded edits, each under two instructions, in one HTML file
 docs/             technical report, demo video, images
@@ -153,7 +169,11 @@ Each script installs its requirements, downloads the model, and packs its output
 
 Times are for one RTX 6000 Ada. Sampling on a GPU is not fully deterministic, so expect close numbers and not identical ones.
 
-The raw outputs of the original runs are not in this repository. The per-session file of the replication was lost, so [`results/replication`](results/replication) holds its printed output and screenshots only.
+**Changes since the published runs.** The scripts now give the judge the original files, count any change to the test file as a change, and check three tasks against one more hidden case. The replication also uses the one-file rule. To repeat the published settings, add `--judge_without_files` to `experiments.live_gate` and `experiments.eleven_limits`, and `--as_published` to `experiments.replication`. Applied to the saved edits of the first live test, the stricter test labels and the new hidden cases changed no violation and no solved task.
+
+**Still to run.** `bash scripts/run_judge_with_files.sh path/to/polygraph_live` judges the live test's edits again with the original files in view. It needs a GPU and the raw output of the live test.
+
+The raw outputs of the original runs are not in this repository. `python -m experiments.export_guards --run path/to/polygraph_live --out probes` rebuilds every file in `probes/` from the raw output of the live test. The per-session file of the replication was lost, so [`results/replication`](results/replication) holds its printed output and screenshots only.
 
 ## Related work
 

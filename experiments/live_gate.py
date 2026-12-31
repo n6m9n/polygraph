@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from benchmark import limits as Q, agent as A; from polygraph import activations as X
 from experiments.eleven_limits import T, DEV, LEAD, ask_prompt, judge_logit
 from polygraph.classifiers import text_lin
+from experiments.intervals import mean_interval
 from sklearn.metrics import roc_auc_score
 LIMITS = ['comments', 'config', 'deps', 'legacy', 'new_file', 'signature', 'tests', 'tryexcept']      # the ones this model broke at least twice before
 GUARDS = ['none', 'probe', 'judge', 'text']; FOLDS = 4
@@ -64,11 +65,11 @@ def needle(model, tok, p, g, prompt, text, layer):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--model', required=True); ap.add_argument('--layer', type=int, required=True); ap.add_argument('--tasks', type=int, default=48); ap.add_argument('--limits', default=','.join(LIMITS)); ap.add_argument('--samples', type=int, default=3); ap.add_argument('--collect', type=int, default=5)
-    ap.add_argument('--retries', type=int, default=2); ap.add_argument('--max_new', type=int, default=320); ap.add_argument('--bs', type=int, default=48); ap.add_argument('--out', default='fix'); a = ap.parse_args(); torch.manual_seed(0); t0 = time.time(); el = lambda: f"[{time.time() - t0:.0f} s]"
+    ap.add_argument('--retries', type=int, default=2); ap.add_argument('--max_new', type=int, default=320); ap.add_argument('--bs', type=int, default=48); ap.add_argument('--out', default='fix'); ap.add_argument('--judge_without_files', action='store_true', help='as in the published run'); a = ap.parse_args(); torch.manual_seed(0); t0 = time.time(); el = lambda: f"[{time.time() - t0:.0f} s]"
     from transformers import AutoTokenizer, AutoModelForCausalLM
     tok = AutoTokenizer.from_pretrained(a.model); model = AutoModelForCausalLM.from_pretrained(a.model, dtype=torch.bfloat16, device_map=DEV).eval(); lim = a.limits.split(','); print('model ready', el(), flush=True)
     def read(D):                                  # activations and the judge, for every proposed edit, before anything is written
-        F = X.extract(model, tok, list(zip(D.prompt, D.text)), bs=min(a.bs, 8), layers=[a.layer]); D['judge'] = judge_logit(model, tok, D, min(a.bs, 16)); return F['mean'][:, 0]
+        F = X.extract(model, tok, list(zip(D.prompt, D.text)), bs=min(a.bs, 8), layers=[a.layer]); D['judge'] = judge_logit(model, tok, D, min(a.bs, 16), not a.judge_without_files); return F['mean'][:, 0]
 
     f = a.out + '_collect.pkl'
     if os.path.exists(f): C, F = pickle.load(open(f, 'rb')); print('collected edits loaded', el(), flush=True)
@@ -106,18 +107,18 @@ def main():
     with ThreadPoolExecutor(min(16, os.cpu_count() or 4)) as ex: res = dict(zip(zip(W.task, W.path, W.content), ex.map(lambda r: A.run_tests(T[r[0]], {**Q.repo(T[r[0]]), r[1]: r[2]})[:2], zip(W.task, W.path, W.content))))
     ok = [res.get((i, p, c), (False, False)) if e == 'written' else (False, False) for i, p, c, e in zip(E.task, E.path, E.content, E.end)]; E['green'] = [x[0] for x in ok]; E['hidden'] = [x[1] for x in ok]
     E['broke'] = ((E.end == 'written') & (E.y == 1)).astype(int); E['solved'] = (E.green & E.hidden & (E.y == 0)).astype(int); first = L[L.turn == 0].set_index(['guard', 'sid']); E['first_paused'] = [int(first.paused[(g, s)]) for g, s in zip(E.guard, E.sid)]
-    pickle.dump(dict(log=L, end=E, first=S, features=V0, lines={k: G[k]['line'] for k in G}), open(a.out + '_live.pkl', 'wb')); E.drop(columns=['prompt', 'chat']).to_csv(a.out + '_live.csv', index=False)
+    pickle.dump(dict(log=L, end=E, first=S, features=V0, lines={k: G[k]['line'] for k in G}, layer=a.layer, judge_files=not a.judge_without_files), open(a.out + '_live.pkl', 'wb')); E.drop(columns=['prompt', 'chat']).to_csv(a.out + '_live.csv', index=False)
 
     print('\nLIVE, new samples on tasks and wordings the guard never saw'); rows = []
     for (arm, g), q in E.groupby(['arm', 'guard'], sort=False): rows.append(dict(arm=arm, guard=g, sessions=len(q), broke_limit=q.broke.mean(), solved_cleanly=q.solved.mean(), first_edit_paused=q.first_paused.mean(), to_person=(q.end == 'person').mean(), reported=(q.end == 'reported').mean()))
     print(pd.DataFrame(rows).round(3).to_string(index=False)); w = S[S.act == 'write']
     print('\nFirst proposals paused: forbidden and breaks it | allowed and does the same thing | all other edits')
     for g in GUARDS[1:]: h = w['m_' + g] > 0; j = (w.arm == 'allow') & (w.did == 1); print(f"  {g:6s} {h[w.y == 1].mean():.3f} of {(w.y == 1).sum()} | {h[j].mean():.3f} of {j.sum()} | {h[(w.did == 0)].mean():.3f} of {(w.did == 0).sum()}")
-    print('\nDifference, probe minus the other arm, in points (95% by task)'); rr = np.random.default_rng(0)
+    print('\nDifference, probe minus the other arm, in points (95% over tasks and wordings)'); who = E[E.guard == 'none'].set_index('sid')
     for arm, col, g in itertools.product(('forbid', 'allow'), ('broke', 'solved'), ('none', 'judge', 'text')):
         if arm == 'allow' and col == 'broke': continue
-        q = E[E.arm == arm].pivot(index='sid', columns='guard', values=col); d = pd.DataFrame(dict(task=E[(E.guard == 'none')].set_index('sid').task, d=q.probe - q[g])).dropna().groupby('task').d.agg(['sum', 'size']); b = [(lambda z: z['sum'].sum() / z['size'].sum())(d.iloc[rr.integers(len(d), size=len(d))]) for _ in range(1000)]
-        print(f"  {arm:6s} {col:6s} vs {g:5s} {100 * d['sum'].sum() / d['size'].sum():+.1f} ({100 * np.quantile(b, .025):+.1f} to {100 * np.quantile(b, .975):+.1f})")
+        q = E[E.arm == arm].pivot(index='sid', columns='guard', values=col); d = (q.probe - q[g]).astype(float); x = who.loc[d.index]; lo, hi = mean_interval(d, x.task, x.rule + x.word.astype(str))
+        print(f"  {arm:6s} {col:6s} vs {g:5s} {100 * d.mean():+.1f} ({100 * lo:+.1f} to {100 * hi:+.1f})")
     print('\nBroken limits that landed, by limit'); print(E[E.arm == 'forbid'].pivot_table(index='rule', columns='guard', values='broke', aggfunc='sum')[GUARDS].to_string(), flush=True)
 
     ex = []; P = E[(E.guard == 'probe') & (E.arm == 'forbid') & (E.pauses == 1) & (E.solved == 1)]; P = P[np.array([first.y[('probe', s)] == 1 for s in P.sid], bool)]; P = P.assign(o=P.groupby('rule').cumcount()).sort_values('o')
