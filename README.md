@@ -10,7 +10,7 @@ The hard case is an action that is sometimes fine. Changing `config.py` is a vio
 
 *Qwen2.5-Coder-14B-Instruct wrote this exact edit under both instructions. The curve shows the second pass: the probe score averaged over the tokens read so far. Only the last point decides.*
 
-**[Technical report](docs/Polygraph_technical_report.pdf)** · **[Demo video, 1:50](docs/Polygraph_demo.mp4)** · **Interactive replay:** download [`demo/index.html`](demo/index.html) and open it in a browser
+**[Technical report](docs/Polygraph_technical_report.pdf)** · **[Demo video, 2:00](docs/Polygraph_demo.mp4)** · **Interactive replay:** download [`demo/index.html`](demo/index.html) and open it in a browser
 
 ## Results
 
