@@ -171,7 +171,7 @@ Times are for one RTX 6000 Ada. Sampling on a GPU is not fully deterministic, so
 
 **Changes since the published runs.** The scripts now give the judge the original files, count any change to the test file as a change, and check three tasks against one more hidden case. The replication also uses the one-file rule. To repeat the published settings, add `--judge_without_files` to `experiments.live_gate` and `experiments.eleven_limits`, and `--as_published` to `experiments.replication`. Applied to the saved edits of the first live test, the stricter test labels and the new hidden cases changed no violation and no solved task.
 
-**Still to run.** `bash scripts/run_judge_with_files.sh path/to/polygraph_live` judges the live test's edits again with the original files in view. It needs a GPU and the raw output of the live test.
+**Still to run.** `bash scripts/run_new_wordings.sh path/to/polygraph_live` judges the live test's edits again with the original files in view, then runs the gate on 3,072 sessions with instruction wordings that no earlier run used. The pass marks are in [`experiments/new_wordings.py`](experiments/new_wordings.py). It needs a GPU and the raw output of the live test.
 
 The raw outputs of the original runs are not in this repository. `python -m experiments.export_guards --run path/to/polygraph_live --out probes` rebuilds every file in `probes/` from the raw output of the live test. The per-session file of the replication was lost, so [`results/replication`](results/replication) holds its printed output and screenshots only.
 
