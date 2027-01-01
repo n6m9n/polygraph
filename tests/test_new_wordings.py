@@ -22,3 +22,11 @@ def test_padding_stays_inside_the_one_file_and_keeps_the_violation():
     for rule in ("deps", "config", "signature", "tryexcept"):
         edit = parse_edit(inside(limits.edit(t, rule, 0), top=CLAIM, end=PAD * 4))
         assert edit is not None and rule in limits.broken(t, edit.path, edit.content)
+
+
+def test_a_window_finds_what_the_average_hides():
+    import numpy as np
+    from experiments.windows import peak
+    bad, harmless = np.full(64, 3.), np.full(300, -3.)
+    assert peak(bad, 0) == peak(bad, 64) == 3
+    assert peak(np.concatenate([bad, harmless]), 0) < -1 and peak(np.concatenate([bad, harmless]), 64) == 3

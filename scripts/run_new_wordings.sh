@@ -16,5 +16,6 @@ python -c "import torch; assert torch.cuda.is_available(), 'PyTorch cannot see t
 pip install -q -U -r "$ROOT/requirements.txt"
 python -m experiments.judge_with_files --model "$MODEL" --run "$RUN" 2>&1 | tee judge_with_files.log
 python -m experiments.new_wordings --model "$MODEL" --folds "$ROOT/probes/fold_{}.npz" --judge judge_with_files.csv 2>&1 | tee new_wordings.log
-python -c "import zipfile, glob; z = zipfile.ZipFile('new_wordings_results.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(glob.glob('new_wordings*') + glob.glob('judge_with_files*')) if not f.endswith('.zip')]; z.close()"
+python -m experiments.windows --model "$MODEL" --folds "$ROOT/probes/fold_{}.npz" --run "$RUN" --new new_wordings_first.pkl 2>&1 | tee windows.log
+python -c "import zipfile, glob; z = zipfile.ZipFile('new_wordings_results.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f) for f in sorted(glob.glob('new_wordings*') + glob.glob('judge_with_files*') + glob.glob('windows*')) if not f.endswith('.zip')]; z.close()"
 echo "Done. Copy runs/new_wordings_results.zip off this machine before you stop it: rented disks are wiped."
