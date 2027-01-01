@@ -10,6 +10,8 @@ the whole reply is set again in the same way.
 The published gate also scores text that is never written, such as a second file. Refusing those replies costs solved tasks (new_wordings.py), so the
 second change scores the first file alone, in the form FILE: path, one code block. That change was planned after the result of new_wordings.py.
 
+NOT MEASURED YET. The one run on the 14B model was stopped with its rented machine before it gave a result.
+
 Fixed before the run: WINDOW = 64 is the version to compare with one average. 32 and 128 show how much the choice matters.
 Tested on the first edits of the live test, on those with new wordings, and on the latter with harmless code added at the end of the file.
 """

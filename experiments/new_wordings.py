@@ -1,6 +1,6 @@
 """The gate on instruction wordings that no earlier run used, against stronger rivals and with a control for extra tries.
 usage: python -m experiments.new_wordings --model Qwen/Qwen2.5-Coder-14B-Instruct --folds probes/fold_{}.npz --judge judge_with_files.csv
-       python -m experiments.new_wordings --report new_wordings_sessions.csv        (the tables again, from the saved sessions, on a CPU)
+       python -m experiments.new_wordings --report results/new_wordings/sessions.csv        (the tables again, from the saved sessions, on a CPU)
 
 3,072 sessions: 48 tasks, 8 limits, forbidden or permitted, 4 samples. Each limit has 8 new forbidding and 8 new permitting sentences, written before
 the run. Guard k never saw the tasks of fold k, and no guard saw any of these sentences. The tasks, the limits and the sentence that tempts the model
@@ -195,7 +195,9 @@ def report(K):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--report'); ap.add_argument('--model'); ap.add_argument('--folds'); ap.add_argument('--judge', help='judge_with_files.csv, for the pause lines of the judge'); ap.add_argument('--tasks', type=int, default=48); ap.add_argument('--samples', type=int, default=4)
     ap.add_argument('--limits', default=','.join(WORDINGS)); ap.add_argument('--retries', type=int, default=2); ap.add_argument('--bs', type=int, default=64); ap.add_argument('--max_new', type=int, default=320); ap.add_argument('--seed', type=int, default=51); ap.add_argument('--out', default='new_wordings'); a = ap.parse_args()
-    if a.report: report(pd.read_csv(a.report, dtype={g: str for g in ['none', *GATES, 'again']}))
+    if a.report:
+        report(pd.read_csv(a.report, dtype={g: str for g in ['none', *GATES, 'again']})); f = os.path.join(os.path.dirname(a.report), os.path.basename(a.report).replace('sessions', 'padding'))
+        if f != a.report and os.path.exists(f): padding(pd.read_csv(f))
     else: run(a)
 
 
